@@ -30,13 +30,26 @@ export interface Goal extends GoalInput {
   user_id: string;
 }
 export interface WorkoutItem {
-  /** Identifiant d'un exercice de src/exercises/data.ts */
+  /** Identifiant d'un exercice de src/exercises/data.ts, ou d'une activité personnelle */
   ex: string;
   sets: number;
-  /** Répétitions, ou secondes pour un exercice tenu (gainage) */
+  /** Répétitions, secondes, minutes ou kilomètres selon l'exercice */
   amount: number;
+  /** Charge en kg, facultative */
+  weight?: number | null;
   rest: number;
   done: boolean;
+}
+/** Activité ajoutée par la personne, visible d'elle seule */
+export interface CustomInput {
+  name: string;
+  emoji: string;
+  unit: 'reps' | 'sec' | 'min' | 'km';
+}
+export interface Custom extends CustomInput {
+  id: string;
+  /** Retirée de la liste, mais gardée pour l'historique */
+  archived: boolean;
 }
 export interface WorkoutInput {
   title: string;
@@ -86,6 +99,7 @@ export interface Snapshot {
   goals: Goal[];
   /** Les miennes uniquement */
   workouts: Workout[];
+  customs: Custom[];
   challenges: Challenge[];
   members: ChallengeMember[];
   entries: ChallengeEntry[];
@@ -135,6 +149,8 @@ export interface Api {
   addWorkout(w: WorkoutInput): Promise<void>;
   updateWorkout(id: string, w: Partial<WorkoutInput>): Promise<void>;
   deleteWorkout(id: string): Promise<void>;
+  addCustom(c: CustomInput): Promise<void>;
+  archiveCustom(id: string): Promise<void>;
   /** Crée le défi et y inscrit son auteur */
   addChallenge(c: ChallengeInput): Promise<void>;
   deleteChallenge(id: string): Promise<void>;

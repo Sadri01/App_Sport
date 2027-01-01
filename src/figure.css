@@ -1,18 +1,34 @@
+:root { --skin: #cf9169; --skin-far: #ad7450; --top: #17806a; --top-far: #11604f; --short: #2b3f4a; --short-far: #1f2f38; --hair: #33231b; --shoe: #f4f7f6; --shoe-far: #cfd9d5; --sole: #7d918a; --steel: #9fb0a9; --iron: #33443e; --pad: #55706a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --top: #2fa98c; --top-far: #1f7561; --short: #5d7886; --short-far: #435964; --hair: #7a5542; --shoe-far: #a9b8b2; --steel: #6c8078; --iron: #a3b5ad; --pad: #46605a; } }
+:root[data-theme='dark'] { --top: #2fa98c; --top-far: #1f7561; --short: #5d7886; --short-far: #435964; --hair: #7a5542; --shoe-far: #a9b8b2; --steel: #6c8078; --iron: #a3b5ad; --pad: #46605a; }
 .figure { display: block; width: 100%; height: auto; }
-.figure .limb { fill: none; stroke: var(--body); stroke-width: 9; stroke-linecap: round; }
-.figure .thigh { stroke-width: 11.5; }
-.figure .arm { stroke-width: 7.5; }
-.figure .foot { stroke-width: 7; }
-.figure .torso { stroke-width: 15; }
-.figure .torso.wide { stroke-width: 24; }
-.figure .joint, .figure .head { fill: var(--body); }
-.figure .joint.none { display: none; }
-.figure .far .limb { stroke: var(--body-far); }
-.figure .hot { stroke: var(--hot) !important; }
-.figure .far .hot { stroke: var(--hot-far) !important; }
-.figure circle.hot { fill: var(--hot); stroke: none !important; }
-.figure .floor { stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
+.figure .skin { fill: var(--skin); }
+.figure .top { fill: var(--top); }
+.figure .short { fill: var(--short); }
+.figure .hair, .figure .eye { fill: var(--hair); }
+.figure .shoe { fill: var(--shoe); stroke: var(--sole); stroke-width: .8; }
+.figure .sole { fill: var(--sole); }
+.figure .hot { fill: var(--hot); }
+.figure .far .skin { fill: var(--skin-far); }
+.figure .far .top { fill: var(--top-far); }
+.figure .far .short { fill: var(--short-far); }
+.figure .far .shoe { fill: var(--shoe-far); }
+.figure .far .hot { fill: color-mix(in srgb, var(--hot) 65%, #40201a); }
+.figure .floor { stroke: var(--line); stroke-width: 2.5; stroke-linecap: round; }
+.figure .shade { fill: var(--body-far); fill-opacity: .55; }
 .figure .prop { fill: var(--prop); }
-.figure .barfix { fill: var(--prop); stroke: var(--ink); stroke-width: 2.5; }
-.figure .bell circle { fill: var(--ink); }
-.figure .bell .hole { fill: var(--card); }
+.figure .padbox { fill: var(--pad); }
+.figure .barfix { fill: var(--steel); stroke: var(--iron); stroke-width: 2; }
+.figure [class^='m-'] { fill: none; stroke-linecap: round; }
+.figure .m-frame { stroke: var(--steel); stroke-width: 5; }
+.figure .m-pad { stroke: var(--pad); stroke-width: 8; }
+.figure .m-bar { stroke: var(--iron); stroke-width: 4; }
+.figure .m-cable { stroke: var(--iron); stroke-width: 1.4; }
+.figure .d-plate circle, .figure .d-wheel circle, .figure .load { fill: var(--iron); }
+.figure .d-pad circle { fill: var(--pad); stroke: var(--iron); stroke-width: 1; }
+.figure .rim { fill: none !important; stroke: var(--steel); stroke-width: 1.5; }
+.figure .load.far { opacity: .6; }
+.figure .hole { fill: var(--steel); }
+.figure .grip { stroke: var(--steel); stroke-width: 3.5; }
+.figure .weights { fill: var(--steel); }
+.figure .lift { fill: var(--iron); }

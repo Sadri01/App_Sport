@@ -42,6 +42,7 @@ set role authenticated; :as_ana
 insert into measurements (height_cm, weight_kg, birth_year, sex) values (170, 65, 1995, 'f');
 insert into goals (title, start_value, current_value, target_value, shared) values ('Public', 0, 1, 10, true), ('Secret', 80, 80, 70, false);
 insert into workouts (title, day, done_at) values ('Jambes', current_date, now());
+insert into custom_exercises (name, emoji, unit) values ('Tennis', '🎾', 'min');
 insert into challenges (title, unit, target, period, starts_on, ends_on) values ('150 pompes', 'pompes', 150, 'month', current_date, current_date + 20);
 insert into challenge_members (challenge_id, status) select id, 'accepted' from challenges;
 insert into challenge_entries (challenge_id, amount) select id, 20 from challenges;
@@ -52,6 +53,7 @@ select t.ok((select count(*) from profiles) = 3, 'membre : voit les profils');
 select t.ok((select count(*) from measurements) = 0, 'membre : ne voit pas les mesures des autres');
 select t.ok((select string_agg(title, ',') from goals) = 'Public', 'membre : voit seulement les objectifs partagés');
 select t.ok((select count(*) from workouts) = 0, 'membre : ne voit pas les séances des autres');
+select t.ok((select count(*) from custom_exercises) = 0, 'membre : ne voit pas les activités personnelles des autres');
 select t.ok((select sessions from week_stats() where user_id = :ana) = 1, 'membre : voit le nombre de séances');
 select t.ok((select sum(amount) from challenge_entries) = 20, 'membre : voit l''avancement des défis');
 select t.refused($$update profiles set role = 'admin'$$, 'permission denied', 'membre : ne peut pas se nommer administrateur');

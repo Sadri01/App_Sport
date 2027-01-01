@@ -32,3 +32,8 @@ export function periodEnd(period: Period, start: string): string {
 export function formatDay(key: string, lang: string): string {
   return parseDay(key).toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' });
 }
+
+/** Ordre chronologique ; les séances sans heure passent à la fin de leur journée. */
+export function sortWorkouts<T extends { day: string; at_time: string | null }>(list: T[]): T[] {
+  return [...list].sort((a, b) => (a.day + (a.at_time ?? '99')).localeCompare(b.day + (b.at_time ?? '99')));
+}

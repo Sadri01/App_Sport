@@ -31,7 +31,7 @@ Supabase met un projet gratuit en pause après environ 7 jours presque sans util
 | Poids, taille, âge, IMG | oui | non | non |
 | Body score | oui | si je l'active | si je l'active |
 | Objectifs | oui | sauf si privés | sauf si privés |
-| Détail des séances | oui | non, seulement le nombre sur 7 jours | non, seulement le nombre sur 7 jours |
+| Détail des séances, charges, activités personnelles | oui | non, seulement le nombre sur 7 jours | non, seulement le nombre sur 7 jours |
 | Défis et avancement | oui | oui | oui |
 | Adresse e-mail | oui | non | oui |
 

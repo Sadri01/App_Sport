@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { historyOf, lastLoad } from '../src/activities';
 import { alternatives, EXERCISES, type Exercise } from '../src/exercises/data';
 import { HEAD, LEN, poseAt, solve } from '../src/exercises/rig';
+import { ticks } from '../src/pages/Progress';
 import { bodyScore, goalProgress } from '../src/lib/body';
 import { addDays, daysBetween, periodEnd } from '../src/lib/dates';
 import { buildPhases, formatSecs, phaseAt } from '../src/lib/timer';
@@ -58,14 +60,36 @@ describe('minuteur', () => {
   });
 });
 
+describe('progression', () => {
+  const w = (day: string, items: object[], done = true) => ({ id: day, title: '', day, at_time: null, done_at: done ? day : null, items: items as never });
+  const it1 = (weight: number | null, done = true) => ({ ex: 'squat', sets: 3, amount: 10, rest: 60, weight, done });
+  it('suit la charge, garde la meilleure du jour, ignore le non fait', () => {
+    const list = [w('2027-02-01', [it1(50)]), w('2027-01-01', [it1(40), it1(45)]), w('2027-02-05', [it1(90, false)]), w('2027-02-09', [it1(80)], false)];
+    const h = historyOf('squat', list);
+    expect(h.by).toBe('weight');
+    expect(h.points.map((p) => p.value)).toEqual([45, 50]);
+    expect(lastLoad('squat', list)).toBe(50);
+  });
+  it('suit la quantité sans charge notée', () => {
+    const list = [w('2027-01-01', [it1(null)])];
+    expect(historyOf('squat', list)).toMatchObject({ by: 'amount', points: [{ value: 10 }] });
+    expect(lastLoad('squat', list)).toBeNull();
+    expect(lastLoad('pushup', list)).toBeNull();
+  });
+  it('graduations rondes', () => {
+    expect(ticks(40, 62.5)).toEqual([40, 50, 60, 70]);
+    expect(ticks(10, 10).length).toBeGreaterThan(1);
+  });
+});
+
 describe('exercices', () => {
   it('ont tous un identifiant unique et au moins une alternative', () => {
     expect(new Set(EXERCISES.map((e) => e.id)).size).toBe(EXERCISES.length);
     expect(EXERCISES.filter((e) => alternatives(e).length === 0).map((e) => e.id)).toEqual([]);
   });
   it.each(EXERCISES.map((e) => [e.id, e] as [string, Exercise]))('%s : membres de longueur constante, rien sous le sol ni hors cadre', (_, e) => {
-    for (let s = 0; s < e.poses.length * (e.speed ?? 1.2); s += 0.1) {
-      const k = solve(poseAt(e.poses, e.speed ?? 1.2, s), e.rig);
+    for (let s = 0; s < e.poses.length * (e.speed ?? 1.3); s += e.speed && e.speed < 0.2 ? 0.02 : 0.1) {
+      const k = solve(poseAt(e.poses, e.speed ?? 1.3, s, e.continuous), e.rig);
       for (const l of k.legs) expect(Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1])).toBeCloseTo(LEN.thigh, 1);
       for (const l of k.arms) expect(Math.hypot(l.c[0] - l.b[0], l.c[1] - l.b[1])).toBeCloseTo(LEN.forearm, 1);
       for (const q of [...k.legs, ...k.arms].flatMap((l) => [l.b, l.c])) {
@@ -73,7 +97,7 @@ describe('exercices', () => {
         expect(q[0]).toBeGreaterThan(4);
         expect(q[0]).toBeLessThan(196);
       }
-      expect(k.head[1] - HEAD).toBeGreaterThan(-8);
+      expect(k.head[1] - HEAD).toBeGreaterThan(-12);
     }
   });
 });

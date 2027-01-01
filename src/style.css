@@ -44,7 +44,6 @@ section, .list, .stack { display: grid; gap: 12px; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row > :first-child { margin-right: auto; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .empty { color: var(--soft); }
 
 .card { background: var(--card); border: 0; border-radius: 18px; padding: 16px; display: grid; gap: 12px; text-align: left; width: 100%; }
@@ -160,11 +159,34 @@ details p, details .stack { margin-top: 8px; }
 .run { list-style: none; display: grid; gap: 10px; }
 .run li { grid-template-columns: 92px 1fr auto; align-items: center; padding: 10px 12px; }
 .run li > div { display: grid; gap: 4px; }
-.run .three { grid-column: 1 / -1; }
+.run .two { grid-column: 1 / -1; gap: 10px; }
 .run .done { opacity: .65; }
 .fig { border: 0; background: none; padding: 0; }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .tickbox { width: 32px; height: 32px; accent-color: var(--main); margin: 0; }
+
+.symbol { display: grid; place-items: center; font-size: 2.6rem; aspect-ratio: 200 / 166; }
+.stage .symbol { font-size: 5rem; aspect-ratio: 2; }
+.thumbs .symbol { width: 56px; font-size: 1.6rem; }
+.load-in { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.load-in input:not([type='checkbox']) { width: 76px; min-height: 44px; padding: 8px 10px; font-weight: 700; }
+.prog { grid-template-columns: 64px 1fr auto; align-items: center; padding: 8px 14px; }
+.prog .val { display: grid; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prog .symbol { font-size: 1.9rem; }
+.progress { grid-template-columns: minmax(0, 1fr); background: var(--card); border-radius: 18px; padding: 16px; }
+.progress .facts { border: 0; padding: 0; justify-content: space-between; gap: 12px; }
+.chart { position: relative; touch-action: pan-y; }
+.chart svg { display: block; }
+.chart text { fill: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.gridline { stroke: var(--line); stroke-width: 1; }
+.cross { stroke: var(--soft); stroke-width: 1; }
+.series { fill: none; stroke: var(--main); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot { fill: var(--main); stroke: var(--card); stroke-width: 2; }
+.tip { position: absolute; top: -12px; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 9px; padding: 4px 9px; font-size: .82rem; white-space: nowrap; pointer-events: none; display: grid; text-align: center; line-height: 1.25; }
+.progress table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.progress th { text-align: left; font-weight: 500; }
+.progress td { text-align: right; }
+.progress th, .progress td { padding: 7px 0; border-top: 1px solid var(--line); }
 
 .steppers { gap: 18px; }
 .stepper { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 650; }

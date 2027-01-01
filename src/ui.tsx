@@ -68,6 +68,10 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 /** Lit un nombre saisi avec une virgule ou un point. NaN si vide ou invalide. */
 export const num = (s: string): number => (s.trim() === '' ? NaN : Number(s.trim().replace(',', '.')));
 
+/** Nombre écrit comme on le tape dans la langue affichée (virgule en français). */
+export const numText = (n: number | null | undefined): string =>
+  n == null ? '' : document.documentElement.lang === 'fr' ? String(n).replace('.', ',') : String(n);
+
 export function NumInput({ value, onChange, ...rest }: { value: string; onChange(v: string): void; placeholder?: string; 'aria-label'?: string }) {
   return <input type="text" inputMode="decimal" maxLength={9} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} {...rest} />;
 }

@@ -1,7 +1,7 @@
-import { addDays, dayKey, periodEnd } from '../lib/dates';
+import { addDays, dayKey, periodEnd, sortWorkouts } from '../lib/dates';
 import { storage } from '../lib/storage';
 import {
-  ApiError, type Api, type Challenge, type ChallengeEntry, type ChallengeMember, type Cheer, type Goal,
+  ApiError, type Api, type Challenge, type ChallengeEntry, type ChallengeMember, type Cheer, type Custom, type Goal,
   type Measurement, type Profile, type Workout,
 } from './types';
 
@@ -17,6 +17,8 @@ interface Db {
   measurement: Measurement | null;
   goals: Goal[];
   workouts: Workout[];
+  /** Absent des démos enregistrées avant l'ajout des charges */
+  customs?: Custom[];
   challenges: Challenge[];
   members: ChallengeMember[];
   entries: ChallengeEntry[];
@@ -24,6 +26,28 @@ interface Db {
   friendWeek: Record<string, number>;
   inviteCode: string;
 }
+
+/** Six mois de séances fictives pour montrer les courbes de progression. */
+function history(): Workout[] {
+  const list: Workout[] = [];
+  for (let week = 26; week >= 2; week--) {
+    const ago = week * 7;
+    const k = (26 - week) / 24;
+    const wobble = [0, 1, 0, -1][week % 4];
+    const round = (n: number) => Math.round(n / 2.5) * 2.5;
+    list.push({
+      id: uid(), title: 'Salle', day: addDays(dayKey(), -ago), at_time: null, done_at: new Date(Date.now() - ago * 86_400_000).toISOString(),
+      items: [
+        { ex: 'benchpress', sets: 4, amount: 8, rest: 90, weight: round(40 + 22 * k + 2.5 * wobble), done: true },
+        { ex: 'legpress', sets: 4, amount: 10, rest: 90, weight: round(80 + 55 * Math.sqrt(k) + 5 * wobble), done: true },
+        { ex: 'latpull', sets: 3, amount: 12, rest: 60, weight: round(35 + 17 * k), done: true },
+        { ex: 'plank', sets: 3, amount: 30 + Math.round(k * 9) * 5, rest: 45, done: true },
+      ],
+    });
+  }
+  return list;
+}
+const sampleCustom = (): Custom[] => [{ id: 'demo-tennis', name: 'Tennis', emoji: '🎾', unit: 'min', archived: false }];
 
 function seed(): Db {
   const today = dayKey();
@@ -40,9 +64,9 @@ function seed(): Db {
   const entry = (challenge_id: string, user_id: string, amount: number): ChallengeEntry => ({
     id: uid(), challenge_id, user_id, amount, created_at: ago(0),
   });
-  const done = (d: number, title: string, ex: string): Workout => ({
+  const done = (d: number, title: string, ex: string, amount = 12): Workout => ({
     id: uid(), title, day: addDays(today, -d), at_time: null, done_at: ago(d),
-    items: [{ ex, sets: 3, amount: 12, rest: 60, done: true }],
+    items: [{ ex, sets: 3, amount, rest: 60, done: true }],
   });
   return {
     signedIn: false,
@@ -62,8 +86,10 @@ function seed(): Db {
       goal('karim', 'Tractions d’affilée', 'tractions', 0, 3, 8),
       goal('tom', 'Squats d’affilée', 'squats', 20, 48, 60),
     ],
+    customs: sampleCustom(),
     workouts: [
-      done(9, 'Haut du corps', 'pushup'), done(5, 'Jambes', 'squat'), done(2, 'Abdos', 'plank'),
+      ...history(),
+      done(9, 'Haut du corps', 'pushup'), done(5, 'Jambes', 'squat'), done(2, 'Abdos', 'plank', 75),
       {
         id: uid(), title: 'Séance jambes', day: addDays(today, 1), at_time: '18:30', done_at: null,
         items: [
@@ -96,6 +122,8 @@ export function createDemoApi(): Api {
   } catch {
     db = seed();
   }
+  // Démo ouverte avant cette version : on garde ce qui a été saisi et on ajoute les nouveaux exemples.
+  if (!db.customs) db = { ...db, customs: sampleCustom(), workouts: [...history(), ...db.workouts.filter((w) => !(w.title === 'Abdos' && w.items[0]?.amount === 12))] };
   const save = () => storage.set(KEY, JSON.stringify(db));
   const patch = <T extends { id: string }>(list: T[], id: string, p: Partial<NoInfer<T>>): T[] =>
     list.map((x) => (x.id === id ? { ...x, ...p } : x));
@@ -121,8 +149,7 @@ export function createDemoApi(): Api {
       const weekAgo = Date.now() - 7 * 86_400_000;
       const mine = db.workouts.filter((w) => w.done_at && Date.parse(w.done_at) > weekAgo).length;
       const { friendWeek, signedIn: _signedIn, ...rest } = structuredClone(db);
-      rest.workouts.sort((a, b) => (a.day + (a.at_time ?? '99')).localeCompare(b.day + (b.at_time ?? '99')));
-      return { ...rest, me: rest.profiles.find((p) => p.id === ME)!, week: { ...friendWeek, [ME]: mine } };
+      return { ...rest, customs: rest.customs ?? [], workouts: sortWorkouts(rest.workouts), me: rest.profiles.find((p) => p.id === ME)!, week: { ...friendWeek, [ME]: mine } };
     },
     updateProfile: (p) => change(() => void (db.profiles = patch(db.profiles, ME, p))),
     saveMeasurement: (m) => change(() => void (db.measurement = m)),
@@ -132,6 +159,8 @@ export function createDemoApi(): Api {
     addWorkout: (w) => change(() => void db.workouts.push({ ...w, id: uid() })),
     updateWorkout: (id, w) => change(() => void (db.workouts = patch(db.workouts, id, w))),
     deleteWorkout: (id) => change(() => void (db.workouts = db.workouts.filter((w) => w.id !== id))),
+    addCustom: (c) => change(() => void (db.customs = [...(db.customs ?? []), { ...c, id: uid(), archived: false }])),
+    archiveCustom: (id) => change(() => void (db.customs = patch(db.customs ?? [], id, { archived: true }))),
     addChallenge: (c) =>
       change(() => {
         const id = uid();

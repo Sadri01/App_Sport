@@ -4,9 +4,7 @@ import { useApp } from '../app';
 import { bodyScore, goalProgress } from '../lib/body';
 import { dayKey, daysBetween, formatDay } from '../lib/dates';
 import { sessionsLast28 } from '../Root';
-import { Bar, ConfirmButton, Field, Icon, num, NumInput, Segments, Sheet, Switch } from '../ui';
-
-const str = (n: number | null | undefined) => (n == null ? '' : String(n));
+import { Bar, ConfirmButton, Field, Icon, num, NumInput, numText, Segments, Sheet, Switch } from '../ui';
 
 export function Home() {
   const { snap, t, lang, go } = useApp();
@@ -113,11 +111,11 @@ function Body({ onEdit }: { onEdit(): void }) {
 function BodySheet({ onClose }: { onClose(): void }) {
   const { snap, api, t, run, toast } = useApp();
   const m = snap.measurement;
-  const [w, setW] = useState(str(m?.weight_kg));
-  const [h, setH] = useState(str(m?.height_cm));
-  const [y, setY] = useState(str(m?.birth_year));
+  const [w, setW] = useState(numText(m?.weight_kg));
+  const [h, setH] = useState(numText(m?.height_cm));
+  const [y, setY] = useState(numText(m?.birth_year));
   const [sex, setSex] = useState<Measurement['sex']>(m?.sex ?? 'f');
-  const [fat, setFat] = useState(str(m?.body_fat));
+  const [fat, setFat] = useState(numText(m?.body_fat));
 
   const save = async () => {
     const v: Measurement = { weight_kg: num(w), height_cm: num(h), birth_year: num(y), sex, body_fat: fat.trim() ? num(fat) : null };
@@ -169,9 +167,9 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose(): void }) {
   const { api, t, run, toast } = useApp();
   const [title, setTitle] = useState(goal?.title ?? '');
   const [unit, setUnit] = useState(goal?.unit ?? '');
-  const [start, setStart] = useState(str(goal?.start_value));
-  const [now, setNow] = useState(str(goal?.current_value));
-  const [target, setTarget] = useState(str(goal?.target_value));
+  const [start, setStart] = useState(numText(goal?.start_value));
+  const [now, setNow] = useState(numText(goal?.current_value));
+  const [target, setTarget] = useState(numText(goal?.target_value));
   const [deadline, setDeadline] = useState(goal?.deadline ?? '');
   const [shared, setShared] = useState(goal?.shared ?? true);
   const [touched, setTouched] = useState(!!goal);

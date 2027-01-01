@@ -4,7 +4,7 @@
 -- Règles de confidentialité appliquées ICI, par la base, et pas seulement par l'écran :
 --   * poids, taille, sexe, année de naissance, masse grasse : visibles uniquement par leur propriétaire ;
 --   * objectifs : visibles par les amis seulement si « partagé » est coché ;
---   * séances : privées, les amis ne voient que le nombre de séances faites sur 7 jours ;
+--   * séances, charges soulevées et activités personnelles : privées, les amis ne voient que le nombre de séances faites sur 7 jours ;
 --   * body score : visible par les amis seulement si la personne l'a choisi.
 -- Le premier compte créé devient administrateur. Les suivants ont besoin du code d'invitation.
 
@@ -67,6 +67,18 @@ create table public.workouts (
   created_at timestamptz not null default now()
 );
 create index on public.workouts (user_id, day);
+
+-- Activités ajoutées par la personne (tennis, escalade...). Archivées plutôt que supprimées : l'historique les utilise.
+create table public.custom_exercises (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  name text not null check (char_length(btrim(name)) between 1 and 40),
+  emoji text not null check (char_length(emoji) between 1 and 8),
+  unit text not null check (unit in ('reps', 'sec', 'min', 'km')),
+  archived boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index on public.custom_exercises (user_id);
 
 create table public.challenges (
   id uuid primary key default gen_random_uuid(),
@@ -225,6 +237,7 @@ alter table public.profiles enable row level security;
 alter table public.measurements enable row level security;
 alter table public.goals enable row level security;
 alter table public.workouts enable row level security;
+alter table public.custom_exercises enable row level security;
 alter table public.challenges enable row level security;
 alter table public.challenge_members enable row level security;
 alter table public.challenge_entries enable row level security;
@@ -252,6 +265,10 @@ create policy "objectifs suppr" on public.goals for delete to authenticated
   using (user_id = (select auth.uid()) and (select public.is_active()));
 
 create policy "seances privees" on public.workouts for all to authenticated
+  using (user_id = (select auth.uid()) and (select public.is_active()))
+  with check (user_id = (select auth.uid()) and (select public.is_active()));
+
+create policy "activites privees" on public.custom_exercises for all to authenticated
   using (user_id = (select auth.uid()) and (select public.is_active()))
   with check (user_id = (select auth.uid()) and (select public.is_active()));
 
@@ -293,7 +310,7 @@ revoke all on all tables in schema public from anon, authenticated;
 grant usage on schema public to anon, authenticated;
 grant select on public.app_config, public.profiles to authenticated;
 grant update (name, emoji, share_score, body_score) on public.profiles to authenticated;
-grant select, insert, update, delete on public.measurements, public.goals, public.workouts to authenticated;
+grant select, insert, update, delete on public.measurements, public.goals, public.workouts, public.custom_exercises to authenticated;
 grant select, insert, delete on public.challenges, public.challenge_entries to authenticated;
 grant select, insert, update on public.challenge_members to authenticated;
 grant select, insert on public.cheers to authenticated;

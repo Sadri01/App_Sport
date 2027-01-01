@@ -1,5 +1,5 @@
 import { createClient, type AuthError, type PostgrestError } from '@supabase/supabase-js';
-import { dayKey } from '../lib/dates';
+import { dayKey, sortWorkouts } from '../lib/dates';
 import { ApiError, type AdminUser, type Api, type ErrorCode, type Profile } from './types';
 
 function fail(e: AuthError | PostgrestError): never {
@@ -75,13 +75,14 @@ export function createSupabaseApi(url: string, key: string): Api {
     async load() {
       const u = await user();
       const since = new Date(Date.now() - 120 * 86_400_000);
-      const [profiles, measurement, goals, workouts, challenges, members, entries, cheers, stats, config] =
+      const [profiles, measurement, goals, workouts, customs, challenges, members, entries, cheers, stats, config] =
         await Promise.all([
           run(db.from('profiles').select('id,name,emoji,role,active,share_score,body_score').order('created_at')),
           db.from('measurements').select('height_cm,weight_kg,birth_year,sex,body_fat').maybeSingle()
             .then((r) => (r.error ? fail(r.error) : r.data)),
           run(db.from('goals').select('*').order('created_at')),
-          run(db.from('workouts').select('*').gte('day', dayKey(since)).order('day').order('at_time')),
+          run(db.from('workouts').select('*').order('day', { ascending: false }).limit(1000)),
+          run(db.from('custom_exercises').select('id,name,emoji,unit,archived').order('created_at')),
           run(db.from('challenges').select('*').gte('ends_on', dayKey(since)).order('ends_on')),
           run(db.from('challenge_members').select('*')),
           run(db.from('challenge_entries').select('*').gte('created_at', since.toISOString()).order('created_at')),
@@ -97,7 +98,8 @@ export function createSupabaseApi(url: string, key: string): Api {
         measurement,
         profiles,
         goals,
-        workouts,
+        workouts: sortWorkouts(workouts),
+        customs,
         challenges,
         members,
         entries,
@@ -129,6 +131,12 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async deleteWorkout(id) {
       await run(db.from('workouts').delete().eq('id', id));
+    },
+    async addCustom(c) {
+      await run(db.from('custom_exercises').insert(c));
+    },
+    async archiveCustom(id) {
+      await run(db.from('custom_exercises').update({ archived: true }).eq('id', id));
     },
     async addChallenge(c) {
       const row = await run(db.from('challenges').insert(c).select('id').single());
