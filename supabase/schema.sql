@@ -5,6 +5,7 @@
 --   * poids, taille, sexe, année de naissance, masse grasse : visibles uniquement par leur propriétaire ;
 --   * objectifs : visibles par les amis seulement si « partagé » est coché ;
 --   * séances, charges soulevées et activités personnelles : privées, les amis ne voient que le nombre de séances faites sur 7 jours ;
+--   * défis : visibles par tout le groupe, ou seulement par les personnes choisies ;
 --   * body score : visible par les amis seulement si la personne l'a choisi.
 -- Le premier compte créé devient administrateur. Les suivants ont besoin du code d'invitation.
 
@@ -95,13 +96,20 @@ create table public.challenges (
   id uuid primary key default gen_random_uuid(),
   creator uuid not null default auth.uid() references public.profiles on delete cascade,
   title text not null check (char_length(btrim(title)) between 1 and 80),
+  mode text not null check (mode in ('total', 'most', 'best', 'daily')),
   unit text not null default '' check (char_length(unit) <= 15),
-  target numeric not null check (target > 0),
-  period text not null check (period in ('day', 'week', 'month')),
+  target numeric check (target > 0),
+  lowest boolean not null default false,
+  rules text not null default '' check (char_length(rules) <= 300),
+  stake text not null default '' check (char_length(stake) <= 100),
+  -- Personnes défiées ; null = tout le groupe
+  invited uuid[] check (cardinality(invited) between 1 and 200),
+  period text not null check (period in ('day', 'week', 'month', 'custom')),
   starts_on date not null,
   ends_on date not null,
   created_at timestamptz not null default now(),
-  check (ends_on >= starts_on and ends_on - starts_on <= 31)
+  check (target is not null or mode in ('most', 'best')),
+  check (ends_on >= starts_on and ends_on - starts_on <= 366)
 );
 
 create table public.challenge_members (
@@ -138,6 +146,15 @@ $$;
 create function public.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = (select auth.uid()) and active and role = 'admin')
+$$;
+
+-- Un défi adressé à quelques personnes n'est visible que d'elles et de son auteur.
+create function public.can_see_challenge(challenge uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_active() and exists (
+    select 1 from public.challenges c
+    where c.id = challenge and (c.creator = (select auth.uid()) or c.invited is null or (select auth.uid()) = any (c.invited))
+  )
 $$;
 
 -- Création du profil à l'inscription. Le tout premier compte devient administrateur.
@@ -292,21 +309,23 @@ create policy "activites privees" on public.custom_exercises for all to authenti
   with check (user_id = (select auth.uid()) and (select public.is_active()));
 
 create policy "defis lisibles" on public.challenges for select to authenticated
-  using ((select public.is_active()));
+  using ((select public.is_active()) and (creator = (select auth.uid()) or invited is null or (select auth.uid()) = any (invited)));
+create policy "defis modif" on public.challenges for update to authenticated
+  using (creator = (select auth.uid()) and (select public.is_active())) with check (creator = (select auth.uid()));
 create policy "defis ajout" on public.challenges for insert to authenticated
   with check (creator = (select auth.uid()) and (select public.is_active()));
 create policy "defis suppr" on public.challenges for delete to authenticated
   using ((creator = (select auth.uid()) and (select public.is_active())) or (select public.is_admin()));
 
 create policy "participants lisibles" on public.challenge_members for select to authenticated
-  using ((select public.is_active()));
+  using (public.can_see_challenge(challenge_id));
 create policy "participer" on public.challenge_members for insert to authenticated
-  with check (user_id = (select auth.uid()) and (select public.is_active()));
+  with check (user_id = (select auth.uid()) and public.can_see_challenge(challenge_id));
 create policy "changer d'avis" on public.challenge_members for update to authenticated
   using (user_id = (select auth.uid()) and (select public.is_active())) with check (user_id = (select auth.uid()));
 
 create policy "avancement lisible" on public.challenge_entries for select to authenticated
-  using ((select public.is_active()));
+  using (public.can_see_challenge(challenge_id));
 -- Une journée de marge de chaque côté pour les fuseaux horaires.
 create policy "ajouter son avancement" on public.challenge_entries for insert to authenticated
   with check (
@@ -331,13 +350,14 @@ grant select on public.app_config, public.profiles to authenticated;
 grant update (name, emoji, share_score, body_score) on public.profiles to authenticated;
 grant select, insert, update, delete on public.measurements, public.goals, public.goal_logs, public.workouts, public.custom_exercises to authenticated;
 grant select, insert, delete on public.challenges, public.challenge_entries to authenticated;
+grant update (title, rules, stake, ends_on, invited) on public.challenges to authenticated;
 grant select, insert, update on public.challenge_members to authenticated;
 grant select, insert on public.cheers to authenticated;
 
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.check_invite(text) to anon, authenticated;
 grant execute on function
-  public.is_active(), public.is_admin(), public.week_stats(), public.delete_my_account(),
+  public.is_active(), public.is_admin(), public.can_see_challenge(uuid), public.week_stats(), public.delete_my_account(),
   public.admin_list_users(), public.admin_update_user(uuid, text, text, boolean),
   public.admin_reset_password(uuid, text), public.admin_delete_user(uuid), public.admin_new_invite_code()
   to authenticated;

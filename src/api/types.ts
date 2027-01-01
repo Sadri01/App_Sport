@@ -1,4 +1,6 @@
-export type Period = 'day' | 'week' | 'month';
+export type Period = 'day' | 'week' | 'month' | 'custom';
+/** total : atteindre un but ensemble ou chacun ; most : en faire le plus ; best : meilleure performance ; daily : tous les jours */
+export type ChallengeMode = 'total' | 'most' | 'best' | 'daily';
 
 export interface Profile {
   id: string;
@@ -72,8 +74,17 @@ export interface Workout extends WorkoutInput {
 }
 export interface ChallengeInput {
   title: string;
+  mode: ChallengeMode;
   unit: string;
-  target: number;
+  /** But total, ou minimum par jour ; null s'il n'y a pas de but */
+  target: number | null;
+  /** Pour « best » : la plus petite valeur gagne (un temps, par exemple) */
+  lowest: boolean;
+  rules: string;
+  /** Ce que l'on gagne ou perd */
+  stake: string;
+  /** Personnes défiées ; null = tout le groupe */
+  invited: string[] | null;
   period: Period;
   starts_on: string;
   ends_on: string;
@@ -166,6 +177,7 @@ export interface Api {
   archiveCustom(id: string): Promise<void>;
   /** Crée le défi et y inscrit son auteur */
   addChallenge(c: ChallengeInput): Promise<void>;
+  updateChallenge(id: string, c: Partial<Pick<ChallengeInput, 'title' | 'rules' | 'stake' | 'ends_on' | 'invited'>>): Promise<void>;
   deleteChallenge(id: string): Promise<void>;
   answerChallenge(id: string, status: ChallengeMember['status']): Promise<void>;
   addEntry(challengeId: string, amount: number): Promise<void>;

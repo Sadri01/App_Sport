@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { historyOf, lastLoad } from '../src/activities';
 import { alternatives, EXERCISES, type Exercise } from '../src/exercises/data';
 import { HEAD, LEN, poseAt, solve } from '../src/exercises/rig';
+import { barOf, compareScores, scoreOf } from '../src/lib/challenge';
+import { PALETTES } from '../src/palettes';
 import { ticks } from '../src/pages/Progress';
 import { bodyScore, goalProgress } from '../src/lib/body';
 import { addDays, daysBetween, periodEnd } from '../src/lib/dates';
@@ -57,6 +59,34 @@ describe('minuteur', () => {
     expect(phaseAt(p, 85)).toEqual({ index: 3, remaining: 40 });
     expect(phaseAt(p, 200)).toBeNull();
     expect(formatSecs(75)).toBe('1:15');
+  });
+});
+
+describe('défis', () => {
+  const c = { mode: 'total' as const, target: 10, lowest: false, starts_on: '2027-01-01', ends_on: '2027-01-03' };
+  const e = (amount: number, day = '2027-01-01') => ({ amount, created_at: new Date(`${day}T12:00:00`).toISOString() });
+  it('total, maximum et meilleure performance', () => {
+    expect(scoreOf(c, [e(4), e(6)])).toEqual({ value: 10, done: true });
+    expect(scoreOf({ ...c, mode: 'most', target: null }, [e(0.1), e(0.2)])).toEqual({ value: 0.3, done: false });
+    const best = { ...c, mode: 'best' as const, target: null, lowest: true };
+    expect(scoreOf(best, [e(27), e(25)]).value).toBe(25);
+    const [a, b, none] = [{ value: 25, done: false }, { value: 30, done: false }, { value: null, done: false }];
+    expect([none, b, a].sort((x, y) => compareScores(best, x, y))).toEqual([a, b, none]);
+    expect(barOf(best, a, a)).toBe(1);
+    expect(barOf(best, b, a)).toBeCloseTo(25 / 30);
+  });
+  it('tous les jours : compte les jours réussis, pas la quantité', () => {
+    const d = { ...c, mode: 'daily' as const };
+    expect(scoreOf(d, [e(5), e(5), e(50, '2027-01-02'), e(9, '2027-01-03'), e(99, '2027-01-04')])).toEqual({ value: 2, done: false });
+  });
+});
+
+describe('palettes : textes lisibles (contraste 4,5 minimum)', () => {
+  const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  it.each(PALETTES.flatMap((p) => [[`${p.id} clair`, p.light], [`${p.id} sombre`, p.dark]] as const))('%s', (_, s) => {
+    const pairs = [[s.ink, s.bg], [s.ink, s.card], [s.ink, s.tint], [s.soft, s.bg], [s.soft, s.card], [s.on, s.main], [s.text, s.card], [s.text, s.bg], [s.hotInk, s.hotBg], [s.hotInk, s.card]];
+    expect(pairs.filter(([a, b]) => ratio(a, b) < 4.5)).toEqual([]);
   });
 });
 

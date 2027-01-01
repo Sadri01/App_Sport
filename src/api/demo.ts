@@ -22,6 +22,7 @@ interface Db {
   /** Absent des démos enregistrées avant l'ajout des charges */
   customs?: Custom[];
   challenges: Challenge[];
+  freeChallenges?: boolean;
   members: ChallengeMember[];
   entries: ChallengeEntry[];
   cheers: Cheer[];
@@ -51,6 +52,18 @@ function history(): Workout[] {
 }
 const sampleCustom = (): Custom[] => [{ id: 'demo-tennis', name: 'Tennis', emoji: '🎾', unit: 'min', archived: false }];
 
+const PLAIN = { mode: 'total' as const, lowest: false, rules: '', stake: '', invited: null };
+/** Exemples de défis libres. */
+const freeChallenges = (today: string): Challenge[] => [
+  {
+    ...PLAIN, id: 'c3', creator: 'tom', title: 'Le 5 km le plus rapide', mode: 'best', lowest: true, unit: 'min', target: null, period: 'custom',
+    starts_on: today, ends_on: addDays(today, 14), rules: 'Course ou tapis, une seule traite.', stake: 'Le dernier paie les smoothies',
+  },
+];
+const freeMembers = (): ChallengeMember[] => ['tom', 'lea'].map((user_id) => ({ challenge_id: 'c3', user_id, status: 'accepted' }));
+const freeEntries = (): ChallengeEntry[] =>
+  ([['tom', 27.5], ['lea', 26]] as const).map(([user_id, amount]) => ({ id: uid(), challenge_id: 'c3', user_id, amount, created_at: new Date().toISOString() }));
+
 function seed(): Db {
   const today = dayKey();
   const ago = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
@@ -60,8 +73,8 @@ function seed(): Db {
   const goal = (user_id: string, title: string, unit: string, s: number, c: number, t: number, shared = true): Goal => ({
     id: uid(), user_id, kind: unit === 'kg' ? 'weight' : 'other', title, unit, start_value: s, current_value: c, target_value: t, deadline: addDays(today, 45), shared,
   });
-  const challenge = (id: string, creator: string, title: string, unit: string, target: number, period: Challenge['period']): Challenge => ({
-    id, creator, title, unit, target, period, starts_on: today, ends_on: periodEnd(period, today),
+  const challenge = (id: string, creator: string, period: Challenge['period'], c: Partial<Challenge>): Challenge => ({
+    ...PLAIN, id, creator, title: '', unit: '', target: null, period, starts_on: today, ends_on: periodEnd(period, today), ...c,
   });
   const entry = (challenge_id: string, user_id: string, amount: number): ChallengeEntry => ({
     id: uid(), challenge_id, user_id, amount, created_at: ago(0),
@@ -107,16 +120,18 @@ function seed(): Db {
       },
     ],
     challenges: [
-      challenge('c1', 'lea', '150 pompes dans le mois', 'pompes', 150, 'month'),
-      challenge('c2', 'karim', '100 squats aujourd’hui', 'squats', 100, 'day'),
+      challenge('c1', 'lea', 'month', { title: '150 pompes', unit: 'pompes', target: 150 }),
+      challenge('c2', 'karim', 'day', { title: '100 squats', unit: 'squats', target: 100 }),
+      ...freeChallenges(today),
     ],
     members: [
       { challenge_id: 'c1', user_id: 'lea', status: 'accepted' },
       { challenge_id: 'c1', user_id: 'tom', status: 'accepted' },
       { challenge_id: 'c1', user_id: ME, status: 'accepted' },
       { challenge_id: 'c2', user_id: 'karim', status: 'accepted' },
+      ...freeMembers(),
     ],
-    entries: [entry('c1', 'lea', 60), entry('c1', 'tom', 35), entry('c1', ME, 45), entry('c2', 'karim', 40)],
+    entries: [entry('c1', 'lea', 60), entry('c1', 'tom', 35), entry('c1', ME, 45), entry('c2', 'karim', 40), ...freeEntries()],
     cheers: [{ from_user: 'lea', to_user: ME, day: today }],
     friendWeek: { lea: 3, karim: 1, tom: 2 },
   };
@@ -136,6 +151,16 @@ export function createDemoApi(): Api {
     db.goals = db.goals.map((g) => ({ ...g, kind: g.kind ?? (/poids|weight|maigr|kilo/i.test(`${g.title} ${g.unit}`) ? 'weight' : 'other') }));
     db.goals = db.goals.map((g) => (g.kind === 'weight' && !g.unit ? { ...g, unit: 'kg' } : g));
     db.goalLogs = db.goals.filter((g) => g.user_id === ME).map((g) => ({ goal_id: g.id, day: dayKey(), value: g.current_value }));
+  }
+  // Et pour les défis d'avant les règles libres.
+  if (db.challenges.some((c) => !c.mode) || !db.freeChallenges) {
+    db.challenges = db.challenges.map((c) => (c.mode ? c : { ...c, ...PLAIN, title: `${c.target} ${c.unit}` }));
+    if (!db.challenges.some((c) => c.id === 'c3')) {
+      db.challenges.push(...freeChallenges(dayKey()));
+      db.members.push(...freeMembers());
+      db.entries.push(...freeEntries());
+    }
+    db.freeChallenges = true;
   }
   const log = (goal_id: string, value: number) => {
     const day = dayKey();
@@ -194,6 +219,7 @@ export function createDemoApi(): Api {
         db.challenges.push({ ...c, id, creator: ME });
         db.members.push({ challenge_id: id, user_id: ME, status: 'accepted' });
       }),
+    updateChallenge: (id, c) => change(() => void (db.challenges = patch(db.challenges, id, c))),
     deleteChallenge: (id) =>
       change(() => {
         db.challenges = db.challenges.filter((c) => c.id !== id);

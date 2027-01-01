@@ -44,7 +44,7 @@ insert into goals (title, start_value, current_value, target_value, shared) valu
 insert into goal_logs (goal_id, day, value) select id, current_date, 1 from goals;
 insert into workouts (title, day, done_at) values ('Jambes', current_date, now());
 insert into custom_exercises (name, emoji, unit) values ('Tennis', '🎾', 'min');
-insert into challenges (title, unit, target, period, starts_on, ends_on) values ('150 pompes', 'pompes', 150, 'month', current_date, current_date + 20);
+insert into challenges (title, mode, unit, target, period, starts_on, ends_on) values ('150 pompes', 'total', 'pompes', 150, 'month', current_date, current_date + 20);
 insert into challenge_members (challenge_id, status) select id, 'accepted' from challenges;
 insert into challenge_entries (challenge_id, amount) select id, 20 from challenges;
 
@@ -74,6 +74,22 @@ select t.refused($$select admin_delete_user('a0000000-0000-0000-0000-00000000000
 select t.refused($$select * from admin_list_users()$$, 'not_admin', 'membre : ne voit pas les adresses e-mail');
 select t.refused($$select admin_update_user('b0000000-0000-0000-0000-000000000002', 'Bob', 'admin', true)$$, 'not_admin', 'membre : pas de promotion par fonction');
 select t.refused($$select admin_new_invite_code()$$, 'not_admin', 'membre : ne change pas le code');
+
+-- Défi réservé : Bob ne défie que Cléo
+insert into challenges (title, mode, unit, lowest, period, starts_on, ends_on, invited)
+  values ('5 km', 'best', 'min', true, 'custom', current_date, current_date + 200, array['c0000000-0000-0000-0000-000000000003'::uuid]);
+insert into challenge_members (challenge_id, status) select id, 'accepted' from challenges where title = '5 km';
+insert into challenge_entries (challenge_id, amount) select id, 27 from challenges where title = '5 km';
+select t.ok(t.n($$update challenges set stake = 'Un café' where title = '5 km'$$) = 1, 'défi : son auteur le modifie');
+select t.ok(t.n($$update challenges set stake = 'x' where title = '150 pompes'$$) = 0, 'défi : personne d''autre ne le modifie');
+select t.refused($$update challenges set target = 1 where title = '5 km'$$, 'permission denied', 'défi : le but ne change pas en cours de route');
+select t.refused($$insert into challenges (title, mode, period, starts_on, ends_on) values ('x', 'total', 'day', current_date, current_date)$$, 'check constraint', 'défi : un but est obligatoire pour un total');
+create temp table hidden as select id from challenges where title = '5 km'; grant select on hidden to authenticated;
+set request.jwt.claims = '{"sub":"c0000000-0000-0000-0000-000000000003"}';
+select t.ok((select count(*) from challenges) = 2, 'défi réservé : la personne choisie le voit');
+:as_ana
+select t.ok((select count(*) from challenges) = 1 and (select count(*) from challenge_entries) = 2 and (select count(*) from challenge_members where user_id = :bob) = 1, 'défi réservé : invisible pour les autres');
+select t.refused($$insert into challenge_members (challenge_id, status) select id, 'accepted' from hidden$$, 'row-level security', 'défi réservé : impossible de s''y inscrire');
 
 -- Ana, administratrice
 :as_ana

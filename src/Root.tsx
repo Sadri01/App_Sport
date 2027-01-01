@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, type Api, type Snapshot } from './api/types';
 import { AppContext, type App, type Tab, type Theme, type TimerPreset } from './app';
 import { translate, type Key, type Lang } from './i18n';
 import { bodyScore } from './lib/body';
+import { applyPalette } from './palettes';
 import { storage } from './lib/storage';
 import { Auth } from './pages/Auth';
 import { Challenges } from './pages/Challenges';
@@ -26,6 +27,7 @@ export function Root({ api }: { api: Api }) {
     () => (storage.get('lang') as Lang | null) ?? (navigator.language.startsWith('en') ? 'en' : 'fr'),
   );
   const [theme, setThemeState] = useState<Theme>(() => (storage.get('theme') as Theme | null) ?? 'auto');
+  const [palette, setPaletteState] = useState(() => storage.get('palette') ?? 'foret');
   const [state, setState] = useState<'loading' | 'out' | 'in' | 'error'>('loading');
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<Key>('e_unknown');
@@ -43,6 +45,8 @@ export function Root({ api }: { api: Api }) {
     if (theme === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
   }, [lang, theme]);
+
+  useLayoutEffect(() => applyPalette(palette), [palette]);
 
   // Le message passe par un « popover » pour rester visible au-dessus des fenêtres ouvertes.
   useEffect(() => {
@@ -118,6 +122,7 @@ export function Root({ api }: { api: Api }) {
       snap: snap!,
       lang,
       theme,
+      palette,
       t,
       tx: (p) => p[lang === 'fr' ? 0 : 1],
       run,
@@ -125,10 +130,11 @@ export function Root({ api }: { api: Api }) {
       signOut,
       setLang: (l) => (storage.set('lang', l), setLangState(l)),
       setTheme: (v) => (storage.set('theme', v), setThemeState(v)),
+      setPalette: (v) => (storage.set('palette', v), setPaletteState(v)),
       go: (x) => (setTab(x), window.scrollTo(0, 0)),
       openTimer: (p) => (setPreset(p), setTab('timer'), window.scrollTo(0, 0)),
     }),
-    [api, snap, lang, theme, t, run, toast, signOut],
+    [api, snap, lang, theme, palette, t, run, toast, signOut],
   );
 
   return (

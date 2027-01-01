@@ -25,6 +25,15 @@ export function createSupabaseApi(url: string, key: string): Api {
     if (error) fail(error);
     return data as NonNullable<T>;
   }
+  /** Lit toutes les lignes, par pages de 1000 (limite de Supabase par demande). */
+  async function pages<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: PostgrestError | null }>): Promise<T[]> {
+    const list: T[] = [];
+    for (;;) {
+      const part = (await run(q(list.length, list.length + 999))) as T[];
+      list.push(...part);
+      if (part.length < 1000) return list;
+    }
+  }
   async function session() {
     const { data, error } = await db.auth.getSession();
     if (error) fail(error);
@@ -74,6 +83,8 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async load() {
       const u = await user();
+      // Un défi peut durer un an : on remonte assez loin pour ceux qui viennent de finir.
+      const entriesSince = new Date(Date.now() - 490 * 86_400_000).toISOString();
       const since = new Date(Date.now() - 120 * 86_400_000);
       const [profiles, measurement, goals, goalLogs, workouts, customs, challenges, members, entries, cheers, stats, config] =
         await Promise.all([
@@ -86,7 +97,7 @@ export function createSupabaseApi(url: string, key: string): Api {
           run(db.from('custom_exercises').select('id,name,emoji,unit,archived').order('created_at')),
           run(db.from('challenges').select('*').gte('ends_on', dayKey(since)).order('ends_on')),
           run(db.from('challenge_members').select('*')),
-          run(db.from('challenge_entries').select('*').gte('created_at', since.toISOString()).order('created_at')),
+          pages((a, b) => db.from('challenge_entries').select('*').gte('created_at', entriesSince).order('created_at').order('id').range(a, b)),
           run(db.from('cheers').select('*').gte('day', dayKey(new Date(Date.now() - 7 * 86_400_000)))),
           run(db.rpc('week_stats')),
           db.from('app_config').select('invite_code').maybeSingle().then((r) => (r.error ? fail(r.error) : r.data)),
@@ -148,6 +159,9 @@ export function createSupabaseApi(url: string, key: string): Api {
     async addChallenge(c) {
       const row = await run(db.from('challenges').insert(c).select('id').single());
       await this.answerChallenge(row.id, 'accepted');
+    },
+    async updateChallenge(id, c) {
+      await run(db.from('challenges').update(c).eq('id', id));
     },
     async deleteChallenge(id) {
       await run(db.from('challenges').delete().eq('id', id));

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { AdminUser } from '../api/types';
 import { useApp } from '../app';
+import { PALETTES } from '../palettes';
 import { ConfirmButton, Field, Icon, Segments, Sheet, Switch } from '../ui';
 
 const EMOJIS = ['💪', '🦁', '🦊', '🐻', '🐼', '🐯', '🐺', '🦅', '🐬', '🐢', '🦄', '🐲', '🔥', '⚡', '🚀', '🌟'];
 
 export function Settings() {
-  const { snap, api, t, run, lang, setLang, theme, setTheme, signOut, toast } = useApp();
+  const { snap, api, t, run, tx, lang, setLang, theme, setTheme, palette, setPalette, signOut, toast } = useApp();
   const { me } = snap;
   const [sheet, setSheet] = useState<'password' | 'admin' | null>(null);
   const [name, setName] = useState(me.name);
@@ -40,6 +41,16 @@ export function Settings() {
       <section className="card">
         <h2>{t('display')}</h2>
         <Segments label={t('display')} value={theme} onChange={setTheme} options={[['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]]} />
+        <h2>{t('colors')}</h2>
+        <p className="hint">{t('colorsHint')}</p>
+        <div className="palettes" role="group" aria-label={t('colors')}>
+          {PALETTES.map((p) => (
+            <button key={p.id} aria-pressed={palette === p.id} onClick={() => setPalette(p.id)}>
+              <span aria-hidden="true">{[p.light.main, p.light.top, p.light.hot, p.light.bg].map((c, i) => <i key={i} style={{ background: c }} />)}</span>
+              {tx(p.name)}
+            </button>
+          ))}
+        </div>
         <h2>{t('language')}</h2>
         <Segments label={t('language')} value={lang} onChange={setLang} options={[['fr', 'Français'], ['en', 'English']]} />
       </section>

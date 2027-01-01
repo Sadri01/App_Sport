@@ -32,7 +32,7 @@ Supabase met un projet gratuit en pause après environ 7 jours presque sans util
 | Body score | oui | si je l'active | si je l'active |
 | Objectifs | oui | sauf si privés | sauf si privés |
 | Détail des séances, charges, activités personnelles | oui | non, seulement le nombre sur 7 jours | non, seulement le nombre sur 7 jours |
-| Défis et avancement | oui | oui | oui |
+| Défis et avancement | oui | oui, sauf défis entre invités | oui, sauf défis entre invités |
 | Adresse e-mail | oui | non | oui |
 
 Ces règles sont appliquées par la base (`supabase/schema.sql`) et vérifiées par `tests/sql/rules.sql`. La personne qui possède le projet Supabase peut, elle, lire toute la base.

@@ -18,6 +18,8 @@ export interface App {
   setLang(l: Lang): void;
   theme: Theme;
   setTheme(t: Theme): void;
+  palette: string;
+  setPalette(id: string): void;
   t(key: Key): string;
   /** Texte bilingue des exercices */
   tx(pair: [string, string]): string;
