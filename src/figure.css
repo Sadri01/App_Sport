@@ -1,0 +1,18 @@
+.figure { display: block; width: 100%; height: auto; }
+.figure .limb { fill: none; stroke: var(--body); stroke-width: 9; stroke-linecap: round; }
+.figure .thigh { stroke-width: 11.5; }
+.figure .arm { stroke-width: 7.5; }
+.figure .foot { stroke-width: 7; }
+.figure .torso { stroke-width: 15; }
+.figure .torso.wide { stroke-width: 24; }
+.figure .joint, .figure .head { fill: var(--body); }
+.figure .joint.none { display: none; }
+.figure .far .limb { stroke: var(--body-far); }
+.figure .hot { stroke: var(--hot) !important; }
+.figure .far .hot { stroke: var(--hot-far) !important; }
+.figure circle.hot { fill: var(--hot); stroke: none !important; }
+.figure .floor { stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
+.figure .prop { fill: var(--prop); }
+.figure .barfix { fill: var(--prop); stroke: var(--ink); stroke-width: 2.5; }
+.figure .bell circle { fill: var(--ink); }
+.figure .bell .hole { fill: var(--card); }
