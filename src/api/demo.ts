@@ -1,7 +1,7 @@
 import { addDays, dayKey, periodEnd, sortWorkouts } from '../lib/dates';
 import { storage } from '../lib/storage';
 import {
-  ApiError, type Api, type Challenge, type ChallengeEntry, type ChallengeMember, type Cheer, type Custom, type Goal,
+  ApiError, type Api, type Challenge, type ChallengeEntry, type ChallengeMember, type Cheer, type Custom, type Goal, type GoalLog,
   type Measurement, type Profile, type Workout,
 } from './types';
 
@@ -16,6 +16,8 @@ interface Db {
   profiles: Profile[];
   measurement: Measurement | null;
   goals: Goal[];
+  /** Absent des démos enregistrées avant le suivi des objectifs */
+  goalLogs?: GoalLog[];
   workouts: Workout[];
   /** Absent des démos enregistrées avant l'ajout des charges */
   customs?: Custom[];
@@ -56,7 +58,7 @@ function seed(): Db {
     id, name, emoji, role: 'member', active: true, share_score: score !== null, body_score: score,
   });
   const goal = (user_id: string, title: string, unit: string, s: number, c: number, t: number, shared = true): Goal => ({
-    id: uid(), user_id, title, unit, start_value: s, current_value: c, target_value: t, deadline: addDays(today, 45), shared,
+    id: uid(), user_id, kind: unit === 'kg' ? 'weight' : 'other', title, unit, start_value: s, current_value: c, target_value: t, deadline: addDays(today, 45), shared,
   });
   const challenge = (id: string, creator: string, title: string, unit: string, target: number, period: Challenge['period']): Challenge => ({
     id, creator, title, unit, target, period, starts_on: today, ends_on: periodEnd(period, today),
@@ -68,6 +70,7 @@ function seed(): Db {
     id: uid(), title, day: addDays(today, -d), at_time: null, done_at: ago(d),
     items: [{ ex, sets: 3, amount, rest: 60, done: true }],
   });
+  const weight = { ...goal(ME, 'Perdre du poids', 'kg', 85, 78, 75, false), id: 'demo-weight' };
   return {
     signedIn: false,
     email: 'demo@exemple.fr',
@@ -79,7 +82,11 @@ function seed(): Db {
       person('tom', 'Tom', '🐼', 71),
     ],
     measurement: { height_cm: 178, weight_kg: 78, birth_year: new Date().getFullYear() - 29, sex: 'm', body_fat: null },
+    goalLogs: [85, 84.2, 83.6, 83.9, 82.5, 81.4, 80.8, 81, 79.6, 78.7, 78].map((value, i) => ({
+      goal_id: weight.id, day: addDays(today, (i - 10) * 7), value,
+    })),
     goals: [
+      weight,
       goal(ME, 'Tenir la planche', 's', 30, 75, 120),
       goal(ME, 'Pompes d’affilée', 'pompes', 10, 22, 40),
       goal('lea', 'Courir sans pause', 'km', 2, 6.5, 10),
@@ -124,6 +131,16 @@ export function createDemoApi(): Api {
   }
   // Démo ouverte avant cette version : on garde ce qui a été saisi et on ajoute les nouveaux exemples.
   if (!db.customs) db = { ...db, customs: sampleCustom(), workouts: [...history(), ...db.workouts.filter((w) => !(w.title === 'Abdos' && w.items[0]?.amount === 12))] };
+  // Même chose pour le suivi des objectifs : on part de la dernière valeur connue.
+  if (!db.goalLogs) {
+    db.goals = db.goals.map((g) => ({ ...g, kind: g.kind ?? (/poids|weight|maigr|kilo/i.test(`${g.title} ${g.unit}`) ? 'weight' : 'other') }));
+    db.goals = db.goals.map((g) => (g.kind === 'weight' && !g.unit ? { ...g, unit: 'kg' } : g));
+    db.goalLogs = db.goals.filter((g) => g.user_id === ME).map((g) => ({ goal_id: g.id, day: dayKey(), value: g.current_value }));
+  }
+  const log = (goal_id: string, value: number) => {
+    const day = dayKey();
+    db.goalLogs = [...(db.goalLogs ?? []).filter((l) => l.goal_id !== goal_id || l.day !== day), { goal_id, day, value }];
+  };
   const save = () => storage.set(KEY, JSON.stringify(db));
   const patch = <T extends { id: string }>(list: T[], id: string, p: Partial<NoInfer<T>>): T[] =>
     list.map((x) => (x.id === id ? { ...x, ...p } : x));
@@ -149,11 +166,21 @@ export function createDemoApi(): Api {
       const weekAgo = Date.now() - 7 * 86_400_000;
       const mine = db.workouts.filter((w) => w.done_at && Date.parse(w.done_at) > weekAgo).length;
       const { friendWeek, signedIn: _signedIn, ...rest } = structuredClone(db);
-      return { ...rest, customs: rest.customs ?? [], workouts: sortWorkouts(rest.workouts), me: rest.profiles.find((p) => p.id === ME)!, week: { ...friendWeek, [ME]: mine } };
+      return { ...rest, customs: rest.customs ?? [], goalLogs: rest.goalLogs ?? [], workouts: sortWorkouts(rest.workouts), me: rest.profiles.find((p) => p.id === ME)!, week: { ...friendWeek, [ME]: mine } };
     },
     updateProfile: (p) => change(() => void (db.profiles = patch(db.profiles, ME, p))),
     saveMeasurement: (m) => change(() => void (db.measurement = m)),
-    addGoal: (g) => change(() => void db.goals.push({ ...g, id: uid(), user_id: ME })),
+    addGoal: (g) =>
+      change(() => {
+        const id = uid();
+        db.goals.push({ ...g, id, user_id: ME });
+        log(id, g.current_value);
+      }),
+    logGoal: (id, value) =>
+      change(() => {
+        db.goals = patch(db.goals, id, { current_value: value });
+        log(id, value);
+      }),
     updateGoal: (id, g) => change(() => void (db.goals = patch(db.goals, id, g))),
     deleteGoal: (id) => change(() => void (db.goals = db.goals.filter((g) => g.id !== id))),
     addWorkout: (w) => change(() => void db.workouts.push({ ...w, id: uid() })),

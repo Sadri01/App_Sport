@@ -16,7 +16,10 @@ export interface Measurement {
   sex: 'm' | 'f';
   body_fat: number | null;
 }
+export type GoalKind = 'weight' | 'other';
 export interface GoalInput {
+  /** « weight » : suit le poids de la personne, relié à ses mesures */
+  kind: GoalKind;
   title: string;
   unit: string;
   start_value: number;
@@ -28,6 +31,12 @@ export interface GoalInput {
 export interface Goal extends GoalInput {
   id: string;
   user_id: string;
+}
+/** Valeur notée un jour donné pour un de mes objectifs */
+export interface GoalLog {
+  goal_id: string;
+  day: string;
+  value: number;
 }
 export interface WorkoutItem {
   /** Identifiant d'un exercice de src/exercises/data.ts, ou d'une activité personnelle */
@@ -97,6 +106,8 @@ export interface Snapshot {
   profiles: Profile[];
   /** Les miens, plus ceux que les amis partagent */
   goals: Goal[];
+  /** Suivi de mes objectifs, dans l'ordre du temps */
+  goalLogs: GoalLog[];
   /** Les miennes uniquement */
   workouts: Workout[];
   customs: Custom[];
@@ -145,6 +156,8 @@ export interface Api {
   saveMeasurement(m: Measurement): Promise<void>;
   addGoal(g: GoalInput): Promise<void>;
   updateGoal(id: string, g: Partial<GoalInput>): Promise<void>;
+  /** Note où j'en suis aujourd'hui (une valeur par jour) */
+  logGoal(id: string, value: number): Promise<void>;
   deleteGoal(id: string): Promise<void>;
   addWorkout(w: WorkoutInput): Promise<void>;
   updateWorkout(id: string, w: Partial<WorkoutInput>): Promise<void>;

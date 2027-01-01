@@ -122,7 +122,15 @@ details p, details .stack { margin-top: 8px; }
 .facts dd { font-weight: 750; font-size: 1.15rem; }
 .goal { display: grid; gap: 7px; }
 .goal strong { overflow-wrap: anywhere; }
-.pct { font-variant-numeric: tabular-nums; }
+.now { align-items: baseline; }
+.now b { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.now span { font-weight: 650; }
+.goal .acts { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 5px; }
+.lognow { font-weight: 700; text-align: center; }
+.logrow { display: grid; grid-template-columns: auto minmax(0, 170px) auto; justify-content: center; align-items: center; gap: 14px; }
+.logrow input:not([type='checkbox']) { font-size: 2.4rem; font-weight: 800; text-align: center; min-height: 72px; padding: 6px; font-variant-numeric: tabular-nums; }
+.logrow .round { width: 52px; height: 52px; }
+.center-text { text-align: center; }
 .friend > header { flex-wrap: wrap; }
 .friend > header > :first-child { margin: 0; }
 .friend > header strong { margin-right: auto; }
@@ -219,3 +227,4 @@ details p, details .stack { margin-top: 8px; }
 .emojis button { border: 0; background: none; font-size: 1.4rem; min-width: 0; height: 44px; border-radius: 10px; padding: 0; }
 .emojis [aria-pressed='true'] { background: var(--main-soft); box-shadow: inset 0 0 0 2px var(--main); }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+.link > strong:first-child { display: block; }

@@ -75,12 +75,13 @@ export function createSupabaseApi(url: string, key: string): Api {
     async load() {
       const u = await user();
       const since = new Date(Date.now() - 120 * 86_400_000);
-      const [profiles, measurement, goals, workouts, customs, challenges, members, entries, cheers, stats, config] =
+      const [profiles, measurement, goals, goalLogs, workouts, customs, challenges, members, entries, cheers, stats, config] =
         await Promise.all([
           run(db.from('profiles').select('id,name,emoji,role,active,share_score,body_score').order('created_at')),
           db.from('measurements').select('height_cm,weight_kg,birth_year,sex,body_fat').maybeSingle()
             .then((r) => (r.error ? fail(r.error) : r.data)),
           run(db.from('goals').select('*').order('created_at')),
+          run(db.from('goal_logs').select('goal_id,day,value').order('day', { ascending: false }).limit(1000)),
           run(db.from('workouts').select('*').order('day', { ascending: false }).limit(1000)),
           run(db.from('custom_exercises').select('id,name,emoji,unit,archived').order('created_at')),
           run(db.from('challenges').select('*').gte('ends_on', dayKey(since)).order('ends_on')),
@@ -98,6 +99,7 @@ export function createSupabaseApi(url: string, key: string): Api {
         measurement,
         profiles,
         goals,
+        goalLogs: [...goalLogs].reverse(),
         workouts: sortWorkouts(workouts),
         customs,
         challenges,
@@ -115,10 +117,15 @@ export function createSupabaseApi(url: string, key: string): Api {
       await run(db.from('measurements').upsert({ ...m, user_id: (await user()).id, updated_at: new Date().toISOString() }));
     },
     async addGoal(g) {
-      await run(db.from('goals').insert(g));
+      const row = await run(db.from('goals').insert(g).select('id').single());
+      await run(db.from('goal_logs').insert({ goal_id: row.id, day: dayKey(), value: g.current_value }));
     },
     async updateGoal(id, g) {
       await run(db.from('goals').update(g).eq('id', id));
+    },
+    async logGoal(id, value) {
+      await run(db.from('goal_logs').upsert({ goal_id: id, day: dayKey(), value }));
+      await run(db.from('goals').update({ current_value: value }).eq('id', id));
     },
     async deleteGoal(id) {
       await run(db.from('goals').delete().eq('id', id));

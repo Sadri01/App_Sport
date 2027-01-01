@@ -1,16 +1,22 @@
 import { useState } from 'react';
-import type { Goal, Measurement, Profile } from '../api/types';
+import type { Goal, GoalKind, Measurement, Profile } from '../api/types';
 import { useApp } from '../app';
+import type { Key } from '../i18n';
 import { bodyScore, goalProgress } from '../lib/body';
 import { dayKey, daysBetween, formatDay } from '../lib/dates';
 import { sessionsLast28 } from '../Root';
 import { Bar, ConfirmButton, Field, Icon, num, NumInput, numText, Segments, Sheet, Switch } from '../ui';
+import { Chart } from './Progress';
+
+type Open = { kind: 'body' | 'new' } | { kind: 'edit' | 'log'; id: string };
 
 export function Home() {
   const { snap, t, lang, go } = useApp();
-  const [sheet, setSheet] = useState<'body' | 'goal' | Goal | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const close = () => setOpen(null);
   const today = dayKey();
   const mine = snap.goals.filter((g) => g.user_id === snap.me.id);
+  const current = open && 'id' in open ? mine.find((g) => g.id === open.id) : undefined;
   const next = snap.workouts.filter((w) => !w.done_at && w.day >= today).slice(0, 3);
   const fans = snap.cheers.filter((c) => c.to_user === snap.me.id && c.day === today)
     .map((c) => snap.profiles.find((p) => p.id === c.from_user)?.name).filter(Boolean);
@@ -19,22 +25,33 @@ export function Home() {
     <>
       <h1 className="hello"><span aria-hidden="true">{snap.me.emoji}</span> {t('hello')} {snap.me.name}</h1>
       {fans.length > 0 && <p className="fans">👏 {t('cheersGot')} {fans.join(', ')}</p>}
-      <Body onEdit={() => setSheet('body')} />
 
       <section>
         <header className="row">
           <h2>{t('myGoals')}</h2>
-          <button className="btn small" onClick={() => setSheet('goal')}><Icon name="plus" />{t('add')}</button>
+          {mine.length > 0 && <button className="btn small" onClick={() => setOpen({ kind: 'new' })}><Icon name="plus" />{t('add')}</button>}
         </header>
-        {mine.length === 0 && <p className="empty">{t('noGoals')}</p>}
+        {mine.length === 0 && (
+          <div className="card">
+            <p>{t('noGoals')}</p>
+            <button className="btn primary" onClick={() => setOpen({ kind: 'new' })}><Icon name="plus" />{t('newGoal')}</button>
+          </div>
+        )}
         <div className="list">
           {mine.map((g) => (
-            <button key={g.id} className="card goal" onClick={() => setSheet(g)}>
+            <article key={g.id} className="card goal">
               <GoalLine goal={g} />
-            </button>
+              <div className="acts">
+                <button className="btn primary" onClick={() => setOpen({ kind: 'log', id: g.id })}>{t('logProgress')}</button>
+                <button className="btn" onClick={() => setOpen({ kind: 'edit', id: g.id })} aria-label={`${t('edit')} : ${g.title}`}>{t('edit')}</button>
+              </div>
+            </article>
           ))}
         </div>
       </section>
+
+      <Body onEdit={() => setOpen({ kind: 'body' })} />
+      <Friends />
 
       <section>
         <h2>{t('upcoming')}</h2>
@@ -51,10 +68,10 @@ export function Home() {
         {next.length === 0 && <button className="btn" onClick={() => go('training')}>{t('plan')}</button>}
       </section>
 
-      <Friends />
-
-      {sheet === 'body' && <BodySheet onClose={() => setSheet(null)} />}
-      {sheet && sheet !== 'body' && <GoalSheet goal={sheet === 'goal' ? null : sheet} onClose={() => setSheet(null)} />}
+      {open?.kind === 'body' && <BodySheet onClose={close} />}
+      {open?.kind === 'new' && <GoalSheet goal={null} onClose={close} />}
+      {open?.kind === 'edit' && current && <GoalSheet goal={current} onClose={close} />}
+      {open?.kind === 'log' && current && <LogSheet goal={current} onClose={close} />}
     </>
   );
 }
@@ -123,7 +140,13 @@ function BodySheet({ onClose }: { onClose(): void }) {
     const ok = v.weight_kg >= 25 && v.weight_kg <= 350 && v.height_cm >= 100 && v.height_cm <= 250 &&
       Number.isInteger(v.birth_year) && age >= 5 && age <= 120 && (v.body_fat === null || (v.body_fat >= 2 && v.body_fat <= 70));
     if (!ok) return toast(t('badNumbers'));
-    if (await run(() => api.saveMeasurement(v), 'saved')) onClose();
+    const done = await run(async () => {
+      await api.saveMeasurement(v);
+      // Un nouveau poids fait aussi avancer l'objectif de poids.
+      if (v.weight_kg !== m?.weight_kg)
+        for (const g of snap.goals) if (g.kind === 'weight' && g.user_id === snap.me.id) await api.logGoal(g.id, v.weight_kg);
+    }, 'saved');
+    if (done) onClose();
   };
   return (
     <Sheet title={t('myBody')} onClose={onClose}>
@@ -142,66 +165,165 @@ function BodySheet({ onClose }: { onClose(): void }) {
   );
 }
 
+const spaced = (unit: string) => (unit ? ` ${unit}` : '');
+
 function GoalLine({ goal: g }: { goal: Goal }) {
   const { t, lang, snap } = useApp();
   const p = goalProgress(g);
-  const n = (x: number) => x.toLocaleString(lang);
+  const n = (x: number) => x.toLocaleString(lang, { maximumFractionDigits: 1 }) + spaced(g.unit);
   const left = g.deadline ? daysBetween(dayKey(), g.deadline) : null;
   return (
     <>
       <span className="row">
         <strong>{g.title}</strong>
         {!g.shared && g.user_id === snap.me.id && <span className="tag"><Icon name="lock" />{t('private')}</span>}
-        <b className="pct">{Math.round(p * 100)} %</b>
+      </span>
+      <span className="row now">
+        <b>{n(g.current_value)}</b>
+        <span>{p >= 1 ? `🎉 ${t('reached')}` : `${t('remaining')} ${n(Math.abs(g.target_value - g.current_value))}`}</span>
       </span>
       <Bar value={p} tone={p >= 1 ? 'full' : ''} />
       <small className="row">
-        <span>{p >= 1 ? `🎉 ${t('reached')} ` : ''}{n(g.current_value)} / {n(g.target_value)} {g.unit}</span>
-        {left !== null && left >= 0 && p < 1 && <span>{left === 0 ? t('lastDay') : `${left} ${t(left === 1 ? 'dayLeft' : 'daysLeft')}`}</span>}
+        <span>{t('start')} {n(g.start_value)}</span>
+        <span>{t('target')} {n(g.target_value)}</span>
       </small>
+      {left !== null && left >= 0 && p < 1 && <small>{left === 0 ? t('lastDay') : `${left} ${t(left === 1 ? 'dayLeft' : 'daysLeft')}`}</small>}
     </>
   );
 }
 
-function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose(): void }) {
-  const { api, t, run, toast } = useApp();
-  const [title, setTitle] = useState(goal?.title ?? '');
-  const [unit, setUnit] = useState(goal?.unit ?? '');
-  const [start, setStart] = useState(numText(goal?.start_value));
-  const [now, setNow] = useState(numText(goal?.current_value));
-  const [target, setTarget] = useState(numText(goal?.target_value));
-  const [deadline, setDeadline] = useState(goal?.deadline ?? '');
-  const [shared, setShared] = useState(goal?.shared ?? true);
-  const [touched, setTouched] = useState(!!goal);
-
-  // Un objectif en kilos révèle le poids : privé par défaut tant que la personne n'a pas choisi.
-  const onUnit = (v: string) => {
-    setUnit(v);
-    if (!touched) setShared(!/^\s*(kg|kilos?|lbs?)\b/i.test(v));
+/** Noter où j'en suis : une valeur à saisir, et la courbe depuis le départ. */
+function LogSheet({ goal: g, onClose }: { goal: Goal; onClose(): void }) {
+  const { api, snap, t, lang, run, toast } = useApp();
+  const [value, setValue] = useState(numText(g.current_value));
+  const step = /^(kg|km|m|h)$/i.test(g.unit.trim()) ? 0.5 : 1;
+  const logs = snap.goalLogs.filter((l) => l.goal_id === g.id);
+  const fmt = (n: number) => n.toLocaleString(lang, { maximumFractionDigits: 1 }) + spaced(g.unit);
+  const weight = g.kind === 'weight';
+  const m = snap.measurement;
+  const bump = (d: number) => {
+    const n = num(value);
+    setValue(numText(Math.max(0, Math.round(((Number.isFinite(n) ? n : g.current_value) + d) * 10) / 10)));
   };
   const save = async () => {
-    const s = num(start);
-    const g = {
-      title: title.trim(), unit: unit.trim(), start_value: s, current_value: goal ? num(now) : s,
-      target_value: num(target), deadline: deadline || null, shared,
-    };
-    if (!g.title || ![g.start_value, g.current_value, g.target_value].every(Number.isFinite) || g.start_value === g.target_value)
-      return toast(t('badNumbers'));
-    if (await run(() => (goal ? api.updateGoal(goal.id, g) : api.addGoal(g)), 'saved')) onClose();
+    const n = num(value);
+    if (!Number.isFinite(n) || n < 0 || (weight && (n < 25 || n > 350))) return toast(t('badNumbers'));
+    const ok = await run(async () => {
+      await api.logGoal(g.id, n);
+      if (weight && m && m.weight_kg !== n) await api.saveMeasurement({ ...m, weight_kg: n });
+    });
+    if (!ok) return;
+    const reached = goalProgress({ ...g, current_value: n }) >= 1;
+    toast(reached ? `🎉 ${t('reached')}` : `${t('saved')}. ${t('remaining')} ${fmt(Math.abs(g.target_value - n))}`);
+    onClose();
   };
   return (
-    <Sheet title={t(goal ? 'editGoal' : 'newGoal')} onClose={onClose}>
-      {goal && <Field label={`${t('current')}${unit ? ` (${unit})` : ''}`}><NumInput value={now} onChange={setNow} /></Field>}
-      <Field label={t('goalTitle')}><input value={title} maxLength={80} placeholder={t('goalTitleEx')} onChange={(e) => setTitle(e.target.value)} /></Field>
-      <Field label={t('unit')}><input value={unit} maxLength={15} placeholder={t('unitEx')} autoCapitalize="none" onChange={(e) => onUnit(e.target.value)} /></Field>
-      <div className="two">
-        <Field label={t('start')}><NumInput value={start} onChange={setStart} placeholder="10" /></Field>
-        <Field label={t('target')}><NumInput value={target} onChange={setTarget} placeholder="40" /></Field>
+    <Sheet title={g.title} onClose={onClose}>
+      <form className="stack" onSubmit={(e) => (e.preventDefault(), void save())}>
+        <label className="lognow" htmlFor="log-value">{t(weight ? 'weightNow' : 'valueNow')}{g.unit && ` (${g.unit})`}</label>
+        <div className="logrow">
+          <button type="button" className="round" aria-label={t('less')} onClick={() => bump(-step)}><Icon name="minus" /></button>
+          <input id="log-value" type="text" inputMode="decimal" maxLength={7} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
+          <button type="button" className="round" aria-label={t('more')} onClick={() => bump(step)}><Icon name="plus" /></button>
+        </div>
+        <p className="hint center-text">{t('start')} {fmt(g.start_value)} · {t('target')} {fmt(g.target_value)}</p>
+        {weight && m && <p className="hint center-text">{t('weightSync')}</p>}
+        <button className="btn primary">{t('save')}</button>
+      </form>
+      <section className="progress">
+        <h3>{t('goalChart')}</h3>
+        {logs.length > 1 ? <Chart pts={logs} fmt={fmt} /> : <p className="hint">{t('goalChartSoon')}</p>}
+      </section>
+    </Sheet>
+  );
+}
+
+interface Preset {
+  name: Key;
+  emoji: string;
+  kind: GoalKind;
+  unit: [string, string];
+  /** Sens attendu : -1 pour descendre, 1 pour monter, 0 si libre */
+  dir: -1 | 0 | 1;
+  example?: Key;
+}
+const PRESETS: Preset[] = [
+  { name: 'gLose', emoji: '⚖️', kind: 'weight', unit: ['kg', 'kg'], dir: -1 },
+  { name: 'gGain', emoji: '💪', kind: 'weight', unit: ['kg', 'kg'], dir: 1 },
+  { name: 'gReps', emoji: '🔁', kind: 'other', unit: ['rép.', 'reps'], dir: 1, example: 'gRepsEx' },
+  { name: 'gHold', emoji: '⏱️', kind: 'other', unit: ['s', 's'], dir: 1, example: 'gHoldEx' },
+  { name: 'gRun', emoji: '🏃', kind: 'other', unit: ['km', 'km'], dir: 1, example: 'gRunEx' },
+  { name: 'gOther', emoji: '🎯', kind: 'other', unit: ['', ''], dir: 0, example: 'gRepsEx' },
+];
+
+function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose(): void }) {
+  const [preset, setPreset] = useState<Preset | null>(null);
+  const { t } = useApp();
+  if (goal || preset) return <GoalForm key={preset?.name} goal={goal} preset={preset} onBack={() => setPreset(null)} onClose={onClose} />;
+  return (
+    <Sheet title={t('goalWhat')} onClose={onClose}>
+      <div className="list">
+        {PRESETS.map((p) => (
+          <button key={p.name} className="card link" onClick={() => setPreset(p)}>
+            <strong><span aria-hidden="true">{p.emoji}</span> {t(p.name)}</strong><Icon name="next" />
+          </button>
+        ))}
       </div>
+    </Sheet>
+  );
+}
+
+function GoalForm({ goal, preset, onBack, onClose }: { goal: Goal | null; preset: Preset | null; onBack(): void; onClose(): void }) {
+  const { api, snap, t, tx, run, toast } = useApp();
+  const kind = goal?.kind ?? preset!.kind;
+  const weight = kind === 'weight';
+  const m = snap.measurement;
+  const [title, setTitle] = useState(goal?.title ?? (weight ? t(preset!.name) : ''));
+  const [unit, setUnit] = useState(goal?.unit ?? tx(preset!.unit));
+  const [start, setStart] = useState(numText(goal ? goal.start_value : weight ? m?.weight_kg : null));
+  const [target, setTarget] = useState(numText(goal?.target_value));
+  const [deadline, setDeadline] = useState(goal?.deadline ?? '');
+  // Un objectif de poids révèle le poids : privé tant que la personne n'a pas choisi de le montrer.
+  const [shared, setShared] = useState(goal?.shared ?? !weight);
+
+  const suffix = unit.trim() ? ` (${unit.trim()})` : '';
+  const goalNumber = num(target);
+  const tooLow = weight && m && new Date().getFullYear() - m.birth_year >= 18 && goalNumber >= 25 && goalNumber / (m.height_cm / 100) ** 2 < 18.5;
+
+  const save = async () => {
+    const s = num(start);
+    const dir = preset?.dir ?? 0;
+    const name = title.trim();
+    if (!name || !Number.isFinite(s) || !Number.isFinite(goalNumber) || s === goalNumber) return toast(t('badNumbers'));
+    if (weight && [s, goalNumber].some((n) => n < 25 || n > 350)) return toast(t('badNumbers'));
+    if (dir && Math.sign(goalNumber - s) !== dir) return toast(t(dir < 0 ? 'wrongWay' : 'wrongWayUp'));
+    const g = { kind, title: name, unit: unit.trim(), start_value: s, target_value: goalNumber, deadline: deadline || null, shared };
+    const ok = await run(async () => {
+      if (goal) return api.updateGoal(goal.id, g);
+      await api.addGoal({ ...g, current_value: s });
+      if (weight && m && m.weight_kg !== s) await api.saveMeasurement({ ...m, weight_kg: s });
+    }, 'saved');
+    if (ok) onClose();
+  };
+  return (
+    <Sheet title={goal ? t('editGoal') : t(preset!.name)} onClose={onClose}>
+      {!weight && (
+        <Field label={t('goalTitle')}><input value={title} maxLength={80} placeholder={preset?.example && t(preset.example)} onChange={(e) => setTitle(e.target.value)} /></Field>
+      )}
+      {(goal ? !weight : preset!.dir === 0) && (
+        <Field label={t('unit')}><input value={unit} maxLength={15} placeholder={t('unitEx')} autoCapitalize="none" onChange={(e) => setUnit(e.target.value)} /></Field>
+      )}
+      <Field label={t(weight ? (goal ? 'weightStart' : 'weightNow') : goal ? 'valueStart' : 'valueNow') + suffix}><NumInput value={start} onChange={setStart} placeholder={weight ? '85' : '10'} /></Field>
+      <Field label={t(weight ? 'weightGoal' : 'valueGoal') + suffix}><NumInput value={target} onChange={setTarget} placeholder={weight ? '75' : '40'} /></Field>
+      {tooLow && <p className="fans">{t('lowWeight')}</p>}
       <Field label={`${t('deadline')} (${t('optional')})`}><input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
-      <Switch label={t('shareGoal')} hint={t('shareGoalHint')} checked={shared} onChange={(v) => (setShared(v), setTouched(true))} />
+      <Switch label={t('shareGoal')} hint={weight ? t('shareGoalHint') : undefined} checked={shared} onChange={setShared} />
       <button className="btn primary" onClick={save}>{t('save')}</button>
-      {goal && <ConfirmButton onConfirm={async () => (await run(() => api.deleteGoal(goal.id))) && onClose()}>{t('delete')}</ConfirmButton>}
+      {goal ? (
+        <ConfirmButton onConfirm={async () => (await run(() => api.deleteGoal(goal.id))) && onClose()}>{t('delete')}</ConfirmButton>
+      ) : (
+        <button className="btn" onClick={onBack}>{t('back')}</button>
+      )}
     </Sheet>
   );
 }

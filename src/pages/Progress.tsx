@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { findActivity, formatAmount, historyOf, type Activity, type History, type Point } from '../activities';
+import { findActivity, formatAmount, historyOf, type Activity, type History } from '../activities';
 import { useApp } from '../app';
 import { Figure } from '../exercises/Figure';
 import { addDays, dayKey, daysBetween, formatDay, parseDay } from '../lib/dates';
@@ -66,7 +66,7 @@ export function ProgressDetail({ a }: { a: Activity }) {
           {pts.length > 1 && <div><dt>{t('evolution')}</dt><dd>{fmt(last.value - pts[0].value, true)}</dd></div>}
         </dl>
       )}
-      {pts.length > 1 ? <Chart pts={pts} fmt={fmt} unit={a.unit} /> : <p className="hint">{t('onePoint')}</p>}
+      {pts.length > 1 ? <Chart pts={pts} fmt={fmt} note={(p) => formatAmount(p.sets, p.amount, a.unit, lang)} /> : <p className="hint">{t('onePoint')}</p>}
       {pts.length > 0 && (
         <details>
           <summary>{t('allValues')}</summary>
@@ -94,7 +94,8 @@ export function ticks(lo: number, hi: number): number[] {
   return Array.from({ length: end - start + 1 }, (_, i) => Number(((start + i) * step).toFixed(6)));
 }
 
-function Chart({ pts, fmt, unit }: { pts: Point[]; fmt(n: number): string; unit: Activity['unit'] }) {
+/** Courbe dans le temps. `note` complète la valeur affichée au toucher. */
+export function Chart<P extends { day: string; value: number }>({ pts, fmt, note }: { pts: P[]; fmt(n: number): string; note?(p: P): string }) {
   const { lang, t } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(320);
@@ -112,7 +113,7 @@ function Chart({ pts, fmt, unit }: { pts: Point[]; fmt(n: number): string; unit:
   const ys = ticks(Math.min(...values), Math.max(...values));
   const first = pts[0].day;
   const span = Math.max(1, daysBetween(first, pts[pts.length - 1].day));
-  const x = (p: Point) => pad.l + (daysBetween(first, p.day) / span) * (w - pad.l - pad.r);
+  const x = (p: P) => pad.l + (daysBetween(first, p.day) / span) * (w - pad.l - pad.r);
   const y = (v: number) => H - pad.b - ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (H - pad.t - pad.b);
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
   const last = pts.length - 1;
@@ -141,7 +142,7 @@ function Chart({ pts, fmt, unit }: { pts: Point[]; fmt(n: number): string; unit:
         <circle cx={x(shown)} cy={y(shown.value)} r="5.5" className="dot" />
       </svg>
       <p className="tip" aria-live="polite" style={cur ? { left: Math.max(70, Math.min(w - 70, x(cur))) } : { left: w - 70, top: Math.max(0, y(shown.value) - 34) }}>
-        <b>{fmt(shown.value)}</b>{cur && <span>{date(cur.day)} · {formatAmount(cur.sets, cur.amount, unit, lang)}</span>}
+        <b>{fmt(shown.value)}</b>{cur && <span>{date(cur.day)}{note && ` · ${note(cur)}`}</span>}
       </p>
     </div>
   );

@@ -44,6 +44,7 @@ create table public.measurements (
 create table public.goals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  kind text not null default 'other' check (kind in ('weight', 'other')),
   title text not null check (char_length(btrim(title)) between 1 and 80),
   unit text not null default '' check (char_length(unit) <= 15),
   start_value numeric not null,
@@ -55,6 +56,16 @@ create table public.goals (
   check (start_value <> target_value)
 );
 create index on public.goals (user_id);
+
+-- Une valeur par jour et par objectif. Visible de la personne seule, même si l'objectif est partagé.
+create table public.goal_logs (
+  goal_id uuid not null references public.goals on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  day date not null,
+  value numeric not null,
+  primary key (goal_id, day)
+);
+create index on public.goal_logs (user_id);
 
 create table public.workouts (
   id uuid primary key default gen_random_uuid(),
@@ -236,6 +247,7 @@ alter table public.app_config enable row level security;
 alter table public.profiles enable row level security;
 alter table public.measurements enable row level security;
 alter table public.goals enable row level security;
+alter table public.goal_logs enable row level security;
 alter table public.workouts enable row level security;
 alter table public.custom_exercises enable row level security;
 alter table public.challenges enable row level security;
@@ -263,6 +275,13 @@ create policy "objectifs modif" on public.goals for update to authenticated
   using (user_id = (select auth.uid()) and (select public.is_active())) with check (user_id = (select auth.uid()));
 create policy "objectifs suppr" on public.goals for delete to authenticated
   using (user_id = (select auth.uid()) and (select public.is_active()));
+
+create policy "suivi prive" on public.goal_logs for all to authenticated
+  using (user_id = (select auth.uid()) and (select public.is_active()))
+  with check (
+    user_id = (select auth.uid()) and (select public.is_active())
+    and exists (select 1 from public.goals g where g.id = goal_logs.goal_id and g.user_id = (select auth.uid()))
+  );
 
 create policy "seances privees" on public.workouts for all to authenticated
   using (user_id = (select auth.uid()) and (select public.is_active()))
@@ -310,7 +329,7 @@ revoke all on all tables in schema public from anon, authenticated;
 grant usage on schema public to anon, authenticated;
 grant select on public.app_config, public.profiles to authenticated;
 grant update (name, emoji, share_score, body_score) on public.profiles to authenticated;
-grant select, insert, update, delete on public.measurements, public.goals, public.workouts, public.custom_exercises to authenticated;
+grant select, insert, update, delete on public.measurements, public.goals, public.goal_logs, public.workouts, public.custom_exercises to authenticated;
 grant select, insert, delete on public.challenges, public.challenge_entries to authenticated;
 grant select, insert, update on public.challenge_members to authenticated;
 grant select, insert on public.cheers to authenticated;
