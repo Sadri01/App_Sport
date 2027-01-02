@@ -7,7 +7,8 @@
 --   * séances, charges soulevées et activités personnelles : privées, les amis ne voient que le nombre de séances faites sur 7 jours ;
 --   * défis : visibles par tout le groupe, ou seulement par les personnes choisies ;
 --   * body score : visible par les amis seulement si la personne l'a choisi.
--- Le premier compte créé devient administrateur. Les suivants ont besoin du code d'invitation.
+-- Chaque compte a besoin du code d'invitation, même le premier, qui devient administrateur.
+-- Pour lire le code avant d'avoir un compte : select invite_code from public.app_config;
 
 begin;
 
@@ -165,7 +166,7 @@ declare
 begin
   perform pg_advisory_xact_lock(727201);
   is_first := not exists (select 1 from public.profiles);
-  if not is_first and not exists (
+  if not exists (
     select 1 from public.app_config
     where invite_code = upper(btrim(coalesce(new.raw_user_meta_data ->> 'invite_code', '')))
   ) then
@@ -186,8 +187,7 @@ create trigger on_auth_user_created after insert on auth.users
 -- Permet à l'écran d'inscription d'afficher un message clair (le contrôle réel est dans le trigger).
 create function public.check_invite(code text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select not exists (select 1 from public.profiles)
-      or exists (select 1 from public.app_config where invite_code = upper(btrim(code)))
+  select exists (select 1 from public.app_config where invite_code = upper(btrim(code)))
 $$;
 
 -- Nombre de séances faites sur 7 jours, sans révéler leur contenu.

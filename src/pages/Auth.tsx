@@ -60,7 +60,7 @@ export function Auth({ onDone }: { onDone(): Promise<void> }) {
           </Field>
           {mode === 'up' && (
             <Field label={t('inviteCode')} hint={t('inviteHint')}>
-              <input name="code" autoCapitalize="characters" autoComplete="off" maxLength={20} />
+              <input name="code" required autoCapitalize="characters" autoComplete="off" maxLength={20} />
             </Field>
           )}
           {error && <p className="error" role="alert">{t(error)}</p>}

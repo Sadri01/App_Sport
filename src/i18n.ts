@@ -35,7 +35,7 @@ const T = {
   password: ['Mot de passe', 'Password'],
   passwordHint: ['8 caractères minimum', 'At least 8 characters'],
   inviteCode: ['Code d’invitation', 'Invite code'],
-  inviteHint: ['Demande-le à un ami du groupe. Le tout premier compte n’en a pas besoin.', 'Ask a friend in the group. The very first account does not need one.'],
+  inviteHint: ['Demande-le à un ami du groupe.', 'Ask a friend in the group.'],
   forgot: ['Mot de passe oublié ? Demande à l’administrateur de ton groupe de t’en donner un nouveau.', 'Forgot your password? Ask your group’s administrator for a new one.'],
   suspended: ['Ton compte est suspendu', 'Your account is suspended'],
   suspendedHint: ['Contacte l’administrateur de ton groupe.', 'Contact your group’s administrator.'],

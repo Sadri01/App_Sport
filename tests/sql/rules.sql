@@ -21,7 +21,9 @@ grant execute on all functions in schema t to anon, authenticated;
 \set as_bob 'set request.jwt.claims = ''{"sub":"b0000000-0000-0000-0000-000000000002"}'';'
 
 -- Inscription
-insert into auth.users (id, email, raw_user_meta_data) values (:ana, 'ana@x.fr', '{"name":"Ana"}');
+select t.refused($$insert into auth.users (email, raw_user_meta_data) values ('x@x.fr', '{"name":"X"}')$$, 'invalid_invite_code', 'premier compte sans code refusé');
+insert into auth.users (id, email, raw_user_meta_data)
+  select :ana, 'ana@x.fr', jsonb_build_object('name', 'Ana', 'invite_code', invite_code) from app_config;
 select t.ok((select role from profiles where id = :ana) = 'admin', 'le premier compte est administrateur');
 select t.refused($$insert into auth.users (email, raw_user_meta_data) values ('x@x.fr', '{"name":"X"}')$$, 'invalid_invite_code', 'inscription sans code refusée');
 insert into auth.users (id, email, raw_user_meta_data)

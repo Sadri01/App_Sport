@@ -20,7 +20,7 @@ Application de sport entre amis : objectifs partagés, body score, séances avec
    ```
    Ces deux valeurs sont publiques. Ne jamais y mettre une clé `secret` ou `service_role`.
 5. Dans les réglages GitHub du dépôt, **Pages > Source : GitHub Actions**. Chaque ajout sur `main` met l'application en ligne.
-6. **Créer tout de suite son compte** : le premier compte créé est l'administrateur. Les suivants ont besoin du code d'invitation affiché dans Paramètres.
+6. Lire le code d'invitation dans **SQL Editor** : `select invite_code from public.app_config;`, puis créer son compte avec. Le premier compte créé est l'administrateur. Les suivants utilisent le même code, affiché dans Paramètres. Ne pas mettre ce code dans le dépôt : il est public.
 
 Supabase met un projet gratuit en pause après environ 7 jours presque sans utilisation. Il se relance depuis son tableau de bord, sans perte de données.
 
