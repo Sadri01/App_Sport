@@ -1,4 +1,4 @@
-# SportPotes
+# Déclic
 
 Application de sport entre amis : objectifs partagés, body score, séances avec exercices animés, minuteur et défis. Elle s'installe sur l'écran d'accueil (Android et iPhone), sans magasin d'applications et sans frais.
 

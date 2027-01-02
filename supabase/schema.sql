@@ -1,4 +1,4 @@
--- SportPotes : base de données partagée (Supabase, formule gratuite).
+-- Déclic : base de données partagée (Supabase, formule gratuite).
 -- À coller une seule fois dans Supabase > SQL Editor > Run, sur un projet neuf.
 --
 -- Règles de confidentialité appliquées ICI, par la base, et pas seulement par l'écran :

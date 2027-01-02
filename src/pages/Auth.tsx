@@ -40,7 +40,7 @@ export function Auth({ onDone }: { onDone(): Promise<void> }) {
     <main className="auth">
       <div className="hero">
         <Figure ex={HERO} label="" />
-        <h1>SportPotes</h1>
+        <h1>Déclic</h1>
         <p>{t('tagline')}</p>
       </div>
       {api.mode === 'demo' ? (
